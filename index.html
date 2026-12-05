@@ -350,23 +350,26 @@ function kindleAsin_(row) {
   return m ? m[1] : '';
 }
 
-// Kindleアプリ(com.amazon.kindle)を直接指定して書籍を開くintent URL
-function kindleAppIntentUrl_(asin, fallbackUrl) {
-  const bookId = 'AMZNID0/' + asin + '/0/';
-  return 'intent://book/?action=open&book_id=' + bookId +
+// 検証用: 開き方の候補を複数並べる(Fire実機でどれが効くか確認 → 効いたものだけ残す)
+function kindleIntent_(asin, extra, fallbackUrl) {
+  return 'intent://book/?action=open&asin=' + asin + (extra || '') +
     '#Intent;scheme=kindle;package=com.amazon.kindle;' +
-    (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '') +
-    'end';
+    (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '') + 'end';
 }
 
 function kindleLinksHtml(row) {
   const asin = kindleAsin_(row);
   const webUrl = asin ? 'https://read.amazon.co.jp/?asin=' + encodeURIComponent(asin) : (row['Kindle_URL'] || '');
   if (IS_ANDROID_OR_FIRE && asin) {
-    const appUrl = 'kindle://book/?action=open&book_id=AMZNID0/' + asin + '/0/';
-    return '<a href="' + escapeHtml(kindleAppIntentUrl_(asin, webUrl)) + '">Kindleで開く</a>' +
-           '<a href="' + escapeHtml(appUrl) + '">Kindle(直接)</a>' +
-           '<a href="' + escapeHtml(webUrl) + '" target="_blank" rel="noopener">ブラウザで読む</a>';
+    const hrefs = [
+      ['K-A', 'kindle://book/?action=open&asin=' + asin, false],
+      ['K-B', kindleIntent_(asin, '', webUrl), false],
+      ['K-C', 'kindle://book/?action=open&asin=' + asin + '&contentType=PDOC', false],
+      ['Web', webUrl, true]
+    ];
+    return hrefs.map(function (h) {
+      return '<a href="' + escapeHtml(h[1]) + '"' + (h[2] ? ' target="_blank" rel="noopener"' : '') + '>' + h[0] + '</a>';
+    }).join('');
   }
   return '<a href="' + escapeHtml(row['Kindle_URL'] || webUrl) + '" target="_blank" rel="noopener">Kindleで開く</a>';
 }
