@@ -338,10 +338,43 @@ function buildTree(rows) {
   return root;
 }
 
+// ---- Kindleリンク ----
+// Android/Fire端末: Kindleアプリのディープリンクで書籍を直接開く(書籍ページ/ライブラリ止まりを避ける)
+// それ以外(PC等): 従来どおり Kindle_URL をそのまま開く
+const IS_ANDROID_OR_FIRE = /Android|Silk/i.test(navigator.userAgent);
+
+function kindleAsin_(row) {
+  if (row['Kindle_ASIN']) return String(row['Kindle_ASIN']).trim();
+  const m = String(row['Kindle_URL'] || '').match(/[?&]asin=([0-9A-Za-z]+)/i) ||
+            String(row['Kindle_URL'] || '').match(/\/(?:dp|gp\/product)\/([0-9A-Za-z]+)/i);
+  return m ? m[1] : '';
+}
+
+// Kindleアプリ(com.amazon.kindle)を直接指定して書籍を開くintent URL
+function kindleAppIntentUrl_(asin, fallbackUrl) {
+  const bookId = 'AMZNID0/' + asin + '/0/';
+  return 'intent://book/?action=open&book_id=' + bookId +
+    '#Intent;scheme=kindle;package=com.amazon.kindle;' +
+    (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '') +
+    'end';
+}
+
+function kindleLinksHtml(row) {
+  const asin = kindleAsin_(row);
+  const webUrl = asin ? 'https://read.amazon.co.jp/?asin=' + encodeURIComponent(asin) : (row['Kindle_URL'] || '');
+  if (IS_ANDROID_OR_FIRE && asin) {
+    const appUrl = 'kindle://book/?action=open&book_id=AMZNID0/' + asin + '/0/';
+    return '<a href="' + escapeHtml(kindleAppIntentUrl_(asin, webUrl)) + '">Kindleで開く</a>' +
+           '<a href="' + escapeHtml(appUrl) + '">Kindle(直接)</a>' +
+           '<a href="' + escapeHtml(webUrl) + '" target="_blank" rel="noopener">ブラウザで読む</a>';
+  }
+  return '<a href="' + escapeHtml(row['Kindle_URL'] || webUrl) + '" target="_blank" rel="noopener">Kindleで開く</a>';
+}
+
 function bookCardHtml(row) {
   const cover = row['Kindle_表紙URL'] || row['BW_表紙URL'] || row['BL_表紙URL'] || '';
   const links = [];
-  if (row['Kindle_URL']) links.push('<a href="' + row['Kindle_URL'] + '" target="_blank" rel="noopener">Kindleで開く</a>');
+  if (row['Kindle_ASIN'] || row['Kindle_URL']) links.push(kindleLinksHtml(row));
   if (row['BW_URL']) links.push('<a href="' + row['BW_URL'] + '" target="_blank" rel="noopener">BOOK☆WALKERで開く</a>');
   if (row['BL_URL']) links.push('<a href="' + row['BL_URL'] + '" target="_blank" rel="noopener">BookLiveで開く</a>');
   const flag = row['統合候補フラグ'] ? '<div class="flag">⚠ ' + escapeHtml(row['統合候補フラグ']) + '</div>' : '';
