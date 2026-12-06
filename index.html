@@ -335,7 +335,56 @@ function buildTree(rows) {
       node.books.push(row); // 同じ本を複数のフォルダに登場させる
     });
   });
+  sortTree_(root); // 本を読み順+巻数順に並べる
   return root;
+}
+
+// ---- 読み順(あいうえお順+巻数順) ----
+// スプレッドシートの「並び順キー」列(code.gs側で計算: 「ブロック番号+読み」+TAB+「巻数4桁」)で並べる。
+// ブロック 0=英字の題名(先頭にまとめる) / 1=読みが分かる題名 / 2=読みが分からない漢字題名(末尾)
+function sortKeyOf_(row) {
+  const k = String(row['並び順キー'] || '');
+  return k || ('2' + String(row['タイトル'] || '')); // 旧データ(キー未作成)はタイトル順
+}
+
+function compareBooks_(a, b) {
+  const ka = sortKeyOf_(a), kb = sortKeyOf_(b);
+  if (ka < kb) return -1;
+  if (ka > kb) return 1;
+  const ta = String(a['タイトル'] || ''), tb = String(b['タイトル'] || '');
+  return ta < tb ? -1 : (ta > tb ? 1 : 0);
+}
+
+function sortTree_(node) {
+  node.books.sort(compareBooks_);
+  Object.keys(node.children).forEach(function (name) { sortTree_(node.children[name]); });
+}
+
+// 本が直接入っているフォルダ(=シリーズ)の読み(巻数を除いた部分)。本が無い(分類用の)フォルダは null
+function folderReadingKey_(node) {
+  let min = null;
+  node.books.forEach(function (b) {
+    const k = sortKeyOf_(b).split('\t')[0];
+    if (min === null || k < min) min = k;
+  });
+  return min;
+}
+
+// 子フォルダの並び: 分類用フォルダ(本が直接入っていない)は従来どおりフォルダ名順で先に、
+// シリーズのフォルダは読み順で後に並べる
+function sortedChildNames_(node) {
+  const cats = [], series = [];
+  Object.keys(node.children).forEach(function (name) {
+    const key = folderReadingKey_(node.children[name]);
+    if (key === null) cats.push(name); else series.push({ name: name, key: key });
+  });
+  cats.sort();
+  series.sort(function (x, y) {
+    if (x.key < y.key) return -1;
+    if (x.key > y.key) return 1;
+    return x.name < y.name ? -1 : (x.name > y.name ? 1 : 0);
+  });
+  return cats.concat(series.map(function (x) { return x.name; }));
 }
 
 // ---- Kindleリンク ----
@@ -497,7 +546,7 @@ function renderNode(name, node, isRoot, parentPath) {
   if (!isRoot) {
     html += '<details class="folder" data-path="' + escapeHtml(fullPath) + '"><summary data-path="' + escapeHtml(fullPath) + '">📁 ' + escapeHtml(name) + '</summary><div class="folder-children">';
   }
-  Object.keys(node.children).sort().forEach(function (childName) {
+  sortedChildNames_(node).forEach(function (childName) {
     html += renderNode(childName, node.children[childName], false, fullPath);
   });
   node.books.forEach(function (b) { html += bookCardHtml(b); });
@@ -565,7 +614,7 @@ function renderFiltered(query) {
       if (!matched.length) {
         html += '<div id="empty">一致する本が見つかりませんでした。</div>';
       } else {
-        matched.forEach(function (b) { html += bookCardHtml(b); });
+        matched.sort(compareBooks_).forEach(function (b) { html += bookCardHtml(b); });
       }
       app.innerHTML = html;
       return;
@@ -580,7 +629,7 @@ function renderFiltered(query) {
       uncategorized.forEach(function (b) { html += bookCardHtml(b); });
       html += '</div></details>';
     }
-    Object.keys(tree.children).sort().forEach(function (name) {
+    sortedChildNames_(tree).forEach(function (name) {
       html += renderNode(name, tree.children[name], false, '');
     });
     app.innerHTML = html;
