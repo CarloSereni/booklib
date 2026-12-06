@@ -350,29 +350,41 @@ function kindleAsin_(row) {
   return m ? m[1] : '';
 }
 
-// 検証用: 開き方の候補を複数並べる(Fire実機でどれが効くか確認 → 効いたものだけ残す)
-function kindleIntent_(asin, extra, fallbackUrl) {
-  return 'intent://book/?action=open&asin=' + asin + (extra || '') +
-    '#Intent;scheme=kindle;package=com.amazon.kindle;' +
-    (fallbackUrl ? 'S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';' : '') + 'end';
-}
-
+// Fire等ではKindleアプリが自炊(個人ドキュメント)をリンクから直接開けないため、
+// アプリを起動しつつタイトルをクリップボードにコピーし、検索欄に貼り付けられるようにする
 function kindleLinksHtml(row) {
   const asin = kindleAsin_(row);
-  const webUrl = asin ? 'https://read.amazon.co.jp/?asin=' + encodeURIComponent(asin) : (row['Kindle_URL'] || '');
-  if (IS_ANDROID_OR_FIRE && asin) {
-    const hrefs = [
-      ['K-A', 'kindle://book/?action=open&asin=' + asin, false],
-      ['K-B', kindleIntent_(asin, '', webUrl), false],
-      ['K-C', 'kindle://book/?action=open&asin=' + asin + '&contentType=PDOC', false],
-      ['Web', webUrl, true]
-    ];
-    return hrefs.map(function (h) {
-      return '<a href="' + escapeHtml(h[1]) + '"' + (h[2] ? ' target="_blank" rel="noopener"' : '') + '>' + h[0] + '</a>';
-    }).join('');
+  const url = row['Kindle_URL'] || (asin ? 'kindle://book?action=open&asin=' + asin : '');
+  if (IS_ANDROID_OR_FIRE) {
+    return '<a href="' + escapeHtml(url) + '" data-copy-title="' + escapeHtml(row['タイトル'] || '') + '">Kindleで開く(題名コピー)</a>';
   }
-  return '<a href="' + escapeHtml(row['Kindle_URL'] || webUrl) + '" target="_blank" rel="noopener">Kindleで開く</a>';
+  return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">Kindleで開く</a>';
 }
+
+function copyText_(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+  } catch (e) {}
+}
+
+document.addEventListener('click', function (ev) {
+  const a = ev.target.closest && ev.target.closest('a[data-copy-title]');
+  if (!a) return;
+  const t = a.getAttribute('data-copy-title');
+  if (t) {
+    copyText_(t);
+    const d = document.createElement('div');
+    d.textContent = 'タイトルをコピーしました。Kindleの検索欄に貼り付けてください';
+    d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:9999;max-width:90%';
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 2500);
+  }
+});
 
 function bookCardHtml(row) {
   const cover = row['Kindle_表紙URL'] || row['BW_表紙URL'] || row['BL_表紙URL'] || '';
