@@ -386,6 +386,43 @@ document.addEventListener('click', function (ev) {
   }
 });
 
+// ---- 表紙 ----
+// 表紙URLが無い、読み込めない、または1x1の空画像(Amazonは存在しないASINに対して1pxの透明画像を返すため
+// onerrorが発火しない)の場合は、タイトルから自動生成した表紙(SVG)を表示する。自炊本(Send to Kindle)向け。
+function placeholderCover_(title) {
+  const full = String(title || '').trim();
+  const t = full.replace(/[（(].*$/, '').trim() || full || '?';
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  const hue = h % 360;
+  const chars = Array.from(t);
+  const PER = 5, MAXL = 4;
+  const lines = [];
+  for (let i = 0; i < chars.length && lines.length < MAXL; i += PER) lines.push(chars.slice(i, i + PER).join(''));
+  if (chars.length > PER * MAXL) lines[MAXL - 1] = lines[MAXL - 1].slice(0, PER - 1) + '…';
+  const esc = function (x) { return x.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+  const startY = 68 - (lines.length - 1) * 11;
+  const text = lines.map(function (ln, i) {
+    return '<text x="48" y="' + (startY + i * 22) + '" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" font-family="sans-serif">' + esc(ln) + '</text>';
+  }).join('');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 136" width="96" height="136">' +
+    '<rect width="96" height="136" fill="hsl(' + hue + ',45%,42%)"/>' +
+    '<rect x="4" y="4" width="88" height="128" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>' +
+    text + '</svg>';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+function coverFix_(img) { if (img.naturalWidth <= 1) coverFallback_(img); }
+function coverFallback_(img) {
+  img.onerror = null; img.onload = null;
+  img.src = placeholderCover_(img.getAttribute('data-title'));
+}
+function coverImgHtml_(cover, title, lazy) {
+  const t = escapeHtml(title || '');
+  if (!cover) return '<img src="' + placeholderCover_(title) + '" alt="" data-title="' + t + '">';
+  return '<img' + (lazy ? ' loading="lazy"' : '') + ' src="' + escapeHtml(cover) + '" alt="" data-title="' + t + '"' +
+    ' onload="coverFix_(this)" onerror="coverFallback_(this)">';
+}
+
 function bookCardHtml(row) {
   const cover = row['Kindle_表紙URL'] || row['BW_表紙URL'] || row['BL_表紙URL'] || '';
   const links = [];
@@ -395,7 +432,7 @@ function bookCardHtml(row) {
   const flag = row['統合候補フラグ'] ? '<div class="flag">⚠ ' + escapeHtml(row['統合候補フラグ']) + '</div>' : '';
   return (
     '<div class="book-card" data-id="' + escapeHtml(row['id'] || '') + '" data-path="' + escapeHtml(row['フォルダパス'] || '') + '">' +
-      (cover ? '<img loading="lazy" src="' + cover + '" alt="">' : '<div style="width:48px;height:68px;background:#ddd;border-radius:4px;flex-shrink:0;"></div>') +
+      coverImgHtml_(cover, row['タイトル'], true) +
       '<div class="book-info">' +
         '<div class="book-title">' + escapeHtml(row['タイトル'] || '(無題)') + '</div>' +
         (row['作者'] ? '<div class="book-author">' + escapeHtml(row['作者']) + '</div>' : '') +
@@ -745,7 +782,7 @@ function mergeBookPreviewHtml(label, book, stores) {
   return (
     '<div class="merge-book-preview">' +
       '<div class="merge-book-label">' + label + '</div>' +
-      (cover ? '<img src="' + cover + '" alt="">' : '<div class="merge-book-noimg"></div>') +
+      coverImgHtml_(cover, book['タイトル'], false) +
       '<div class="merge-book-title">' + escapeHtml(book['タイトル'] || '(無題)') + '</div>' +
       '<div class="merge-book-stores">' + (stores.length ? escapeHtml(stores.join(' / ')) : '(店情報なし)') + '</div>' +
     '</div>'
