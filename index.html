@@ -408,36 +408,64 @@ function buildTree(rows) {
       node.books.push(row); // 同じ本を複数のフォルダに登場させる
     });
   });
-  sortTree_(root); // 本を読み順+巻数順に並べる
+  sortTree_(root, true); // 本を読み順+巻数順に並べる(未分類は読みの全体で、フォルダの中は最初の3文字で)
   return root;
 }
 
 // ---- 読み順(あいうえお順+巻数順) ----
-// スプレッドシートの「並び順キー」列(code.gs側で計算: 「ブロック番号+読み」+TAB+「巻数4桁」)で並べる。
-// ブロック 0=英字の題名(先頭にまとめる) / 1=読みが分かる題名 / 2=読みが分からない漢字題名(末尾)
-function sortKeyOf_(row) {
+// スプレッドシートの「並び順キー」列(code.gs側で計算)は、タブ区切りの3つの部分でできている:
+//   [最初の数文字(先頭1文字はブロック: 0=英字の題名 / 1=読み / 2=読み不明)] TAB [巻数4桁] TAB [読みの全体]
+// ・フォルダの中: 最初の3文字+巻数で並べる(同じシリーズで名称が少し違っても、巻数順になる)
+// ・未分類・検索結果: 読みの全体+巻数で並べる(別のシリーズが混ざらず、シリーズごとにまとまる)
+const sortKeyCache_ = new WeakMap(); // 行ごとの解析結果(並べ替えのたびに分解し直さないため。行そのものは書き換えない)
+
+function parseSortKey_(row) {
+  let c = sortKeyCache_.get(row);
+  if (c) return c;
+  const title = String(row['タイトル'] || '');
   const k = String(row['並び順キー'] || '');
-  return k || ('2' + String(row['タイトル'] || '')); // 旧データ(キー未作成)はタイトル順
+  if (!k) {
+    c = { short: '2' + title.slice(0, 3), vol: '0000', full: '2' + title }; // 旧データ(キー未作成)はタイトル順
+  } else {
+    const p = k.split('\t');
+    if (p.length >= 3) {
+      c = { short: p[0], vol: p[1], full: p[2] };
+    } else {
+      // 旧形式(読みの全体 TAB 巻数4桁): 先頭のブロック1文字+3文字を「最初の3文字」として使う
+      c = { short: Array.from(p[0]).slice(0, 4).join(''), vol: p[1] || '0000', full: p[0] };
+    }
+  }
+  sortKeyCache_.set(row, c);
+  return c;
 }
 
-function compareBooks_(a, b) {
-  const ka = sortKeyOf_(a), kb = sortKeyOf_(b);
-  if (ka < kb) return -1;
-  if (ka > kb) return 1;
-  const ta = String(a['タイトル'] || ''), tb = String(b['タイトル'] || '');
-  return ta < tb ? -1 : (ta > tb ? 1 : 0);
+function cmpStr_(x, y) { return x < y ? -1 : (x > y ? 1 : 0); }
+function titleOf_(row) { return String(row['タイトル'] || ''); }
+
+// フォルダの中: 最初の3文字 → 巻数 → 読みの全体 → タイトル
+function compareBooksInFolder_(a, b) {
+  const x = parseSortKey_(a), y = parseSortKey_(b);
+  return cmpStr_(x.short, y.short) || cmpStr_(x.vol, y.vol) || cmpStr_(x.full, y.full) || cmpStr_(titleOf_(a), titleOf_(b));
 }
 
-function sortTree_(node) {
-  node.books.sort(compareBooks_);
-  Object.keys(node.children).forEach(function (name) { sortTree_(node.children[name]); });
+// 未分類・検索結果: 読みの全体 → 巻数 → タイトル
+function compareBooksFlat_(a, b) {
+  const x = parseSortKey_(a), y = parseSortKey_(b);
+  return cmpStr_(x.full, y.full) || cmpStr_(x.vol, y.vol) || cmpStr_(titleOf_(a), titleOf_(b));
 }
 
-// 本が直接入っているフォルダ(=シリーズ)の読み(巻数を除いた部分)。本が無い(分類用の)フォルダは null
+function sortTree_(node, isRoot) {
+  node.books.sort(isRoot ? compareBooksFlat_ : compareBooksInFolder_);
+  Object.keys(node.children).forEach(function (name) { sortTree_(node.children[name], false); });
+}
+
+// 本が直接入っているフォルダ(=シリーズ)の並び替えキー: 最初の3文字 TAB 読みの全体
+// (最初の3文字が同じシリーズ同士は、読みの全体で順番を決める。本が無い=分類用のフォルダは null)
 function folderReadingKey_(node) {
   let min = null;
   node.books.forEach(function (b) {
-    const k = sortKeyOf_(b).split('\t')[0];
+    const p = parseSortKey_(b);
+    const k = p.short + '\t' + p.full;
     if (min === null || k < min) min = k;
   });
   return min;
@@ -694,7 +722,7 @@ function renderFiltered(query) {
       if (!matched.length) {
         html += '<div id="empty">一致する本が見つかりませんでした。</div>';
       } else {
-        matched.sort(compareBooks_).forEach(function (b) { html += bookCardHtml(b); });
+        matched.sort(compareBooksFlat_).forEach(function (b) { html += bookCardHtml(b); });
       }
       app.innerHTML = html;
       return;
