@@ -409,7 +409,24 @@ function buildTree(rows) {
     });
   });
   sortTree_(root, true); // 本を読み順+巻数順に並べる(未分類は読みの全体で、フォルダの中は最初の3文字で)
+  annotateCounts_(root);
   return root;
+}
+
+// 各フォルダの冊数(node.count)を求める。
+// フォルダ直下の本+すべての下位フォルダの本を合わせ、同じ本(id)は1冊として数える。
+// 同じ本が複数の下位フォルダに入っていても、上位フォルダでは重複しない。
+function annotateCounts_(node) {
+  const ids = new Set();
+  node.books.forEach(function (b) {
+    const id = b['id'];
+    ids.add((id === undefined || id === null || id === '') ? b : String(id));
+  });
+  Object.keys(node.children).forEach(function (name) {
+    annotateCounts_(node.children[name]).forEach(function (x) { ids.add(x); });
+  });
+  node.count = ids.size;
+  return ids;
 }
 
 // ---- 読み順(あいうえお順+巻数順) ----
@@ -652,7 +669,7 @@ function renderNode(name, node, isRoot, parentPath) {
   let html = '';
   const fullPath = parentPath ? parentPath + '/' + name : name;
   if (!isRoot) {
-    html += '<details class="folder" data-path="' + escapeHtml(fullPath) + '"><summary data-path="' + escapeHtml(fullPath) + '">📁 ' + escapeHtml(name) + '</summary><div class="folder-children">';
+    html += '<details class="folder" data-path="' + escapeHtml(fullPath) + '"><summary data-path="' + escapeHtml(fullPath) + '">📁 ' + escapeHtml(name) + ' (' + node.count + ')</summary><div class="folder-children">';
   }
   sortedChildNames_(node).forEach(function (childName) {
     html += renderNode(childName, node.children[childName], false, fullPath);
@@ -733,7 +750,7 @@ function renderFiltered(query) {
     const uncategorized = tree.books;
     let html = '';
     if (uncategorized.length) {
-      html += '<details class="folder" id="uncategorizedFolder"><summary>📂 未分類(' + uncategorized.length + ')</summary><div class="folder-children">';
+      html += '<details class="folder" id="uncategorizedFolder"><summary>📂 未分類 (' + uncategorized.length + ')</summary><div class="folder-children">';
       uncategorized.forEach(function (b) { html += bookCardHtml(b); });
       html += '</div></details>';
     }
