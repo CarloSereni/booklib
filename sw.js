@@ -4,7 +4,7 @@
 //   (起動URLが "./" でも "./index.html" でも "?付き" でも、同じ index.html を返す)
 // - 表紙画像: キャッシュ優先。保存数が増えすぎたら古いものから削除
 // - GASへの通信(script.google.com / googleusercontent)やPOSTは一切横取りしない
-const CACHE_NAME = 'booklib-v7';
+const CACHE_NAME = 'booklib-v8';
 const IMG_CACHE = 'booklib-img-v1';
 const IMG_CACHE_MAX = 2500;   // 表紙画像の保存上限(端末の容量節約)
 const NAV_TIMEOUT_MS = 4000;  // 回線が不安定なときに待ちすぎないための時間
