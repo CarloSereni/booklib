@@ -394,12 +394,16 @@ function buildTree(rows) {
       root.books.push(row); // フォルダパス未設定は従来通り「未分類」扱い
       return;
     }
-    rawPaths.forEach(function (rawPath) {
+    // 「分類読み」列: フォルダパスと同じ形(; と /)で、各フォルダ名の並び替え用キーが入っている
+    const keyPaths = String(row['分類読み'] || '').split(';');
+    rawPaths.forEach(function (rawPath, pathIndex) {
       const path = rawPath.split('/').filter(Boolean);
+      const keys = String(keyPaths[pathIndex] || '').split('/');
       let node = root;
-      path.forEach(function (segment) {
-        if (!node.children[segment]) node.children[segment] = { children: {}, books: [] };
+      path.forEach(function (segment, segIndex) {
+        if (!node.children[segment]) node.children[segment] = { children: {}, books: [], key: '' };
         node = node.children[segment];
+        if (!node.key && keys[segIndex]) node.key = keys[segIndex];
       });
       node.books.push(row); // 同じ本を複数のフォルダに登場させる
     });
@@ -439,21 +443,28 @@ function folderReadingKey_(node) {
   return min;
 }
 
-// 子フォルダの並び: 分類用フォルダ(本が直接入っていない)は従来どおりフォルダ名順で先に、
-// シリーズのフォルダは読み順で後に並べる
+// フォルダの並び替えキー。
+// 子フォルダを持つフォルダ(分類用。本が直接入っていても同じ)は、フォルダ名の読み(「分類読み」列)。
+// 子フォルダを持たない(本だけが入っている=シリーズの)フォルダは、中の本の読み。
+// どちらも「0=英字の名前(先頭) / 1=読み / 2=読みが分からない名前(末尾)」の同じ形なので、混ざっても比べられる
+function folderSortKey_(name, node) {
+  if (Object.keys(node.children).length === 0) {
+    const k = folderReadingKey_(node);
+    if (k !== null) return k;
+  }
+  return node.key || ('2' + name);
+}
+
 function sortedChildNames_(node) {
-  const cats = [], series = [];
-  Object.keys(node.children).forEach(function (name) {
-    const key = folderReadingKey_(node.children[name]);
-    if (key === null) cats.push(name); else series.push({ name: name, key: key });
+  const items = Object.keys(node.children).map(function (name) {
+    return { name: name, key: folderSortKey_(name, node.children[name]) };
   });
-  cats.sort();
-  series.sort(function (x, y) {
+  items.sort(function (x, y) {
     if (x.key < y.key) return -1;
     if (x.key > y.key) return 1;
     return x.name < y.name ? -1 : (x.name > y.name ? 1 : 0);
   });
-  return cats.concat(series.map(function (x) { return x.name; }));
+  return items.map(function (x) { return x.name; });
 }
 
 // ---- Kindleリンク ----
