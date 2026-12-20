@@ -897,7 +897,17 @@ const SHELF_UNCAT = '__uncat__'; // 本棚表示での「未分類」フォル�
 let viewMode = (function () {
   try { return localStorage.getItem(VIEW_MODE_KEY) === 'shelf' ? 'shelf' : 'folder'; } catch (e) { return 'folder'; }
 })();
-let shelfPath = []; // 本棚表示で今いるフォルダ(フォルダ名の配列。空=いちばん上)
+const SHELF_PATH_KEY = 'booklib_shelf_path_v1';
+// 本棚表示で今いるフォルダ(フォルダ名の配列。空=いちばん上)。前回の続きから開けるよう端末に記憶している
+let shelfPath = (function () {
+  try {
+    const v = JSON.parse(localStorage.getItem(SHELF_PATH_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }) : [];
+  } catch (e) { return []; }
+})();
+function saveShelfPath_() {
+  try { localStorage.setItem(SHELF_PATH_KEY, JSON.stringify(shelfPath)); } catch (e) {}
+}
 
 function updateViewSwitchUI_() {
   document.getElementById('viewFolderBtn').classList.toggle('active', viewMode === 'folder');
@@ -996,7 +1006,7 @@ function shelfResolve_(tree) {
     node = next;
     valid.push(seg);
   }
-  shelfPath = valid;
+  if (valid.length !== shelfPath.length) { shelfPath = valid; saveShelfPath_(); }
   return node;
 }
 
@@ -1100,6 +1110,7 @@ function renderShelf_(app, q) {
 // フォルダの出入り。ブラウザ/端末の「戻る」でも1つ上のフォルダに戻れるよう履歴にも積む
 function shelfNavigate_(newPath, push) {
   shelfPath = newPath;
+  saveShelfPath_();
   if (push) { try { history.pushState({ shelfPath: newPath }, ''); } catch (e) {} }
   renderFiltered(activeSearchQuery);
   window.scrollTo(0, 0);
@@ -1110,6 +1121,7 @@ function shelfGo(depth) { shelfNavigate_(shelfPath.slice(0, depth), true); }
 window.addEventListener('popstate', function (e) {
   if (viewMode !== 'shelf') return;
   shelfPath = (e.state && e.state.shelfPath) ? e.state.shelfPath.slice() : [];
+  saveShelfPath_();
   renderFiltered(activeSearchQuery);
 });
 
@@ -1815,6 +1827,13 @@ async function init() {
   updateViewSwitchUI_();
   render(rows);
   attachLongPressHandlers();
+  // 前回の続きから開いた場合も、端末の「戻る」で1つずつ上のフォルダに戻れるよう履歴を組み立てる
+  if (viewMode === 'shelf' && shelfPath.length) {
+    try {
+      history.replaceState({ shelfPath: [] }, '');
+      for (let i = 1; i <= shelfPath.length; i++) history.pushState({ shelfPath: shelfPath.slice(0, i) }, '');
+    } catch (e) {}
+  }
 
   if ('serviceWorker' in navigator) {
     // updateViaCache:'none' + update() で、sw.js自体が古いままキャッシュされて
