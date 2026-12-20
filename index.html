@@ -217,6 +217,98 @@
     font-size: 13px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fafafa;
   }
   .move-mode-select label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  /* ===== 表示切替(フォルダ/本棚) ===== */
+  .view-switch { display: flex; gap: 0; padding: 8px 10px 0; }
+  .view-switch button {
+    flex: 1; max-width: 160px; padding: 7px 10px; font-size: 13px;
+    background: #fff; color: var(--accent); border: 1px solid var(--accent);
+  }
+  .view-switch button:first-child { border-radius: 8px 0 0 8px; }
+  .view-switch button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
+  .view-switch button.active { background: var(--accent); color: #fff; }
+
+  /* ===== 本棚表示 ===== */
+  #app.shelf-mode { padding-left: 0; padding-right: 0; }
+  .shelf-crumbs {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+    padding: 4px 10px 8px; font-size: 13px;
+  }
+  .shelf-crumbs button {
+    border: 1px solid var(--border); background: #fff; color: var(--accent);
+    border-radius: 6px; padding: 5px 9px; font-size: 13px;
+  }
+  .shelf-crumbs .crumb-sep { color: var(--muted); }
+  .shelf-crumbs .crumb-now { font-weight: 700; padding: 5px 4px; }
+  .shelf-hit { padding: 4px 10px 8px; font-size: 13px; color: #8a8a8a; }
+  .shelf-grid {
+    --cw: 84px; --ch: 120px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    background:
+      repeating-linear-gradient(90deg, rgba(120,80,30,0.05) 0 2px, rgba(255,255,255,0.04) 2px 5px),
+      #e3c79a;
+    border-top: 1px solid #b58a52; border-bottom: 1px solid #b58a52;
+  }
+  @media (min-width: 700px) {
+    .shelf-grid { --cw: 96px; --ch: 138px; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
+  }
+  .shelf-item {
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: 12px; cursor: pointer; min-width: 0;
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: rgba(74,111,165,0.2);
+  }
+  .shelf-cover-area {
+    height: calc(var(--ch) + 14px); display: flex; align-items: flex-end; justify-content: center;
+    width: 100%;
+  }
+  .shelf-plank {
+    width: 100%; height: 12px;
+    background: linear-gradient(#d9b782 0%, #b98b50 55%, #7d5730 100%);
+    box-shadow: 0 2px 3px rgba(60,35,10,0.45);
+  }
+  .shelf-label {
+    width: 100%; padding: 5px 5px 14px; text-align: center;
+    font-size: 11.5px; line-height: 1.3; font-weight: 700; color: #3a2813;
+    height: 3.9em; box-sizing: content-box;
+  }
+  .shelf-label span {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .shelf-label .shelf-count { color: #6b5230; font-weight: 600; }
+  .shelf-cover {
+    width: var(--cw); height: var(--ch); background: #ddd; position: relative; flex-shrink: 0;
+  }
+  .shelf-cover img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    border-radius: 2px; box-shadow: 1px 2px 5px rgba(40,20,0,0.55);
+  }
+  .shelf-stack { position: relative; width: var(--cw); height: var(--ch); flex-shrink: 0; margin-top: 10px; }
+  .shelf-stack .shelf-cover { position: absolute; left: 0; bottom: 0; }
+  .shelf-stack .sc-b1 { left: 6px; bottom: 0; transform: translate(0,-5px); filter: brightness(0.82); z-index: 2; }
+  .shelf-stack .sc-b2 { left: 12px; transform: translate(0,-10px); filter: brightness(0.68); z-index: 1; }
+  .shelf-stack .sc-front { z-index: 3; }
+  .shelf-stack-pad { padding-right: 12px; }
+  .shelf-badge {
+    position: absolute; right: 3px; bottom: 3px; z-index: 5;
+    background: rgba(0,0,0,0.72); color: #fff; font-size: 11px; font-weight: 700;
+    border-radius: 9px; padding: 1px 6px; line-height: 1.4;
+  }
+  .shelf-vol { background: rgba(74,111,165,0.92); }
+  .shelf-book.selected .shelf-cover::after {
+    content: "✓"; position: absolute; inset: 0; z-index: 6;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; color: #fff; background: rgba(74,111,165,0.55);
+    outline: 3px solid var(--accent);
+  }
+  #shelfEmpty { padding: 30px 10px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* 本の詳細ウィンドウ */
+  .detail-top { display: flex; gap: 12px; margin-bottom: 12px; }
+  .detail-top img { width: 96px; height: 136px; object-fit: cover; border-radius: 6px; background: #ddd; flex-shrink: 0; }
+  .detail-title { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+  .detail-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -250,6 +342,11 @@
   </div>
 </div>
 
+<div class="view-switch" id="viewSwitch">
+  <button id="viewFolderBtn" onclick="setViewMode('folder')">📁 フォルダ表示</button>
+  <button id="viewShelfBtn" onclick="setViewMode('shelf')">📚 本棚表示</button>
+</div>
+
 <div style="padding: 8px 10px 0; display:flex; gap:8px;">
   <input type="search" id="searchBox" placeholder="タイトル・作者で検索" autocomplete="off"
     style="flex:1; min-width:0; box-sizing:border-box; padding:8px 10px; border:1px solid #e6e2da; border-radius:8px; font-size:14px;">
@@ -279,6 +376,11 @@
       <button class="submit" onclick="submitEdit()">送信</button>
     </div>
   </div>
+</div>
+
+<!-- 本棚表示で本をタップしたときの詳細ウィンドウ。中身はJSで動的に生成する -->
+<div class="modal-overlay hidden" id="bookDetailModal">
+  <div class="modal-box" id="bookDetailBox"></div>
 </div>
 
 <!-- 統合(マージ)の最終確認モーダル。中身はJSで動的に生成する -->
@@ -718,6 +820,7 @@ function applyFolderOpenStates() {
 
 function renderFiltered(query) {
   const app = document.getElementById('app');
+  app.classList.toggle('shelf-mode', viewMode === 'shelf');
   try {
     if (!currentRows.length) {
       app.innerHTML = '<div id="empty">まだデータがありません。「更新」を押してWi-Fi環境で読み込んでください。</div>';
@@ -726,6 +829,9 @@ function renderFiltered(query) {
 
     // 全角スペースも区切りとして扱い、前後の空白を除去
     const q = (query || '').replace(/\u3000/g, ' ').trim().toLowerCase();
+
+    // 本棚表示のときは、本棚用の描画に切り替える(フォルダ表示の処理は下にそのまま残っている)
+    if (viewMode === 'shelf') { renderShelf_(app, q); return; }
 
     if (q) {
       // 検索中はフォルダ分けせず、一致した本だけを一覧表示する
@@ -780,6 +886,296 @@ searchBoxEl.addEventListener('keydown', function (e) {
 });
 
 // ------------------------------------------------------------------
+// 本棚表示(フォルダ表示とは別に追加した表示モード)
+//  ・ヘッダー下の[フォルダ表示|本棚表示]ボタンで切り替え。最後に使った表示を端末に記憶する
+//  ・本棚表示ではフォルダをタップするとその中に入る(「戻る」とパンくずで戻れる)
+//  ・フォルダのサムネイルは、1冊目の表紙の後ろに数冊が重なった絵
+//  ・本をタップすると詳細ウィンドウ(店のリンク等)が開く。長押し/選択モードはフォルダ表示と同じく使える
+// ------------------------------------------------------------------
+const VIEW_MODE_KEY = 'booklib_view_mode_v1';
+const SHELF_UNCAT = '__uncat__'; // 本棚表示での「未分類」フォルダの目印
+let viewMode = (function () {
+  try { return localStorage.getItem(VIEW_MODE_KEY) === 'shelf' ? 'shelf' : 'folder'; } catch (e) { return 'folder'; }
+})();
+let shelfPath = []; // 本棚表示で今いるフォルダ(フォルダ名の配列。空=いちばん上)
+
+function updateViewSwitchUI_() {
+  document.getElementById('viewFolderBtn').classList.toggle('active', viewMode === 'folder');
+  document.getElementById('viewShelfBtn').classList.toggle('active', viewMode === 'shelf');
+}
+
+function setViewMode(mode) {
+  if (mode !== 'folder' && mode !== 'shelf') return;
+  if (viewMode === mode) return;
+  viewMode = mode;
+  try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch (e) {}
+  updateViewSwitchUI_();
+  renderFiltered(activeSearchQuery);
+  applyFolderOpenStates();
+  window.scrollTo(0, 0);
+}
+
+function nfkc_(s) {
+  s = String(s == null ? '' : s);
+  try { return s.normalize('NFKC'); } catch (e) {
+    return s.replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, ' ');
+  }
+}
+
+// 比較用: 全角/半角・大文字小文字・記号・空白の違いを無視する
+function shelfKey_(s) {
+  return nfkc_(s).toLowerCase().replace(/[^0-9a-z\u3040-\u30ff\u3400-\u9fff]/g, '');
+}
+
+// タイトル末尾の「(少年サンデーコミックス)」「(English Edition)」などレーベル・版表記を取り除く。
+// 「（２６）」のような巻数だけのカッコは残す。
+const SHELF_LABEL_PAREN_RE = /\s*[(（]([^()（）]*)[)）]\s*$/;
+const SHELF_LABEL_WORD_RE = /(コミック|コミクス|文庫|ＫＣ|KC|COMICS|BOOKS|ブックス|Edition|新書|ジャンプ|マガジン|サンデー|チャンピオン|ガンガン|ヤング|ビッグ|フラワー|セレクト|レーベル)/i;
+function shelfStripLabel_(title, row) {
+  let t = String(title);
+  const label = nfkc_(row['レーベル'] || '').trim();
+  for (let i = 0; i < 3; i++) {
+    const m = t.match(SHELF_LABEL_PAREN_RE);
+    if (!m) break;
+    const inner = m[1].trim();
+    const ni = nfkc_(inner);
+    if (/^\d+$/.test(ni)) break;
+    if (SHELF_LABEL_WORD_RE.test(inner) || SHELF_LABEL_WORD_RE.test(ni) || (label && ni === label)) {
+      const nt = t.slice(0, m.index).trim();
+      if (!nt) break;
+      t = nt;
+    } else break;
+  }
+  return t;
+}
+
+function shelfVolumeOf_(row) {
+  const m = nfkc_(row['巻数']).match(/\d+/);
+  return m ? parseInt(m[0], 10) : null;
+}
+
+// 本棚の本の下に出す文字を決める。
+//  ・フォルダ名と一致する本(例: フォルダ「BE BLUES！～青になれ～」の「BE BLUES!～青になれ～ 25」)は「第25巻」だけ
+//  ・一致しない本(「Barakamon, Vol. 1」や「英語」フォルダの雑多な本)は、レーベルを除いたタイトルをそのまま出す
+function shelfTitleInfo_(row, folderName) {
+  const raw = String(row['タイトル'] || '(無題)');
+  const t = shelfStripLabel_(raw, row);
+  const vol = shelfVolumeOf_(row);
+  const nf = shelfKey_(folderName || '');
+  if (nf) {
+    const nt = shelfKey_(t);
+    if (nt.length > nf.length && nt.indexOf(nf) === 0) {
+      const rest = nt.slice(nf.length);
+      const m = rest.match(/^(?:第|vol|volume|v|no|#)?(\d{1,4})(?:巻|話|号)?$/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        return { text: '第' + (n < 10 ? '0' + n : String(n)) + '巻', vol: null, full: raw };
+      }
+    }
+  }
+  return { text: t, vol: vol, full: raw };
+}
+
+function coverOf_(row) {
+  return row['Kindle_表紙URL'] || row['BW_表紙URL'] || row['BL_表紙URL'] || '';
+}
+
+// いま表示するフォルダ(node)を返す。存在しなくなったフォルダ(移動・名前変更後など)は手前の階層まで戻す
+function shelfResolve_(tree) {
+  let node = tree;
+  const valid = [];
+  for (let i = 0; i < shelfPath.length; i++) {
+    const seg = shelfPath[i];
+    let next = null;
+    if (seg === SHELF_UNCAT && node === tree && tree.books.length) {
+      next = { children: {}, books: tree.books, count: tree.books.length };
+    } else if (Object.prototype.hasOwnProperty.call(node.children, seg)) {
+      next = node.children[seg];
+    }
+    if (!next) break;
+    node = next;
+    valid.push(seg);
+  }
+  shelfPath = valid;
+  return node;
+}
+
+// フォルダのサムネイル用に、フォルダ内の先頭の本をlimit冊まで集める(直下の本→下位フォルダの順)
+function shelfCollectBooks_(node, limit, out) {
+  for (let i = 0; i < node.books.length && out.length < limit; i++) {
+    if (out.indexOf(node.books[i]) === -1) out.push(node.books[i]);
+  }
+  if (out.length >= limit) return out;
+  const names = sortedChildNames_(node);
+  for (let j = 0; j < names.length && out.length < limit; j++) {
+    shelfCollectBooks_(node.children[names[j]], limit, out);
+  }
+  return out;
+}
+
+function shelfFolderHtml_(name, seg, node, fullPath) {
+  const books = shelfCollectBooks_(node, 3, []);
+  let stack = '';
+  if (books.length >= 3) stack += '<div class="shelf-cover sc-b2">' + coverImgHtml_(coverOf_(books[2]), books[2]['タイトル'], true) + '</div>';
+  if (books.length >= 2) stack += '<div class="shelf-cover sc-b1">' + coverImgHtml_(coverOf_(books[1]), books[1]['タイトル'], true) + '</div>';
+  const front = books.length ? coverImgHtml_(coverOf_(books[0]), books[0]['タイトル'], true) : coverImgHtml_('', name, true);
+  stack += '<div class="shelf-cover sc-front">' + front + '<span class="shelf-badge">' + node.count + '</span></div>';
+  return (
+    '<div class="shelf-item shelf-folder" data-seg="' + escapeHtml(seg) + '" data-path="' + escapeHtml(fullPath) + '">' +
+      '<div class="shelf-cover-area"><div class="shelf-stack-pad"><div class="shelf-stack">' + stack + '</div></div></div>' +
+      '<div class="shelf-plank"></div>' +
+      '<div class="shelf-label"><span>' + escapeHtml(name) + '</span></div>' +
+    '</div>'
+  );
+}
+
+function shelfBookHtml_(row, folderName) {
+  const info = shelfTitleInfo_(row, folderName);
+  const selected = activeSelectionMode && selectedIds.indexOf(String(row['id'])) !== -1;
+  const badge = info.vol !== null ? '<span class="shelf-badge shelf-vol">' + info.vol + '</span>' : '';
+  return (
+    '<div class="shelf-item shelf-book' + (selected ? ' selected' : '') + '" data-id="' + escapeHtml(row['id'] || '') + '" data-path="' + escapeHtml(row['フォルダパス'] || '') + '">' +
+      '<div class="shelf-cover-area"><div class="shelf-cover">' + coverImgHtml_(coverOf_(row), row['タイトル'], true) + badge + '</div></div>' +
+      '<div class="shelf-plank"></div>' +
+      '<div class="shelf-label"><span>' + escapeHtml(info.text) + '</span></div>' +
+    '</div>'
+  );
+}
+
+function shelfCrumbsHtml_() {
+  let html = '<div class="shelf-crumbs"><button onclick="shelfBack()">◀ 戻る</button>';
+  html += '<button onclick="shelfGo(0)">🏠</button>';
+  shelfPath.forEach(function (seg, i) {
+    const label = seg === SHELF_UNCAT ? '未分類' : seg;
+    html += '<span class="crumb-sep">›</span>';
+    if (i === shelfPath.length - 1) html += '<span class="crumb-now">' + escapeHtml(label) + '</span>';
+    else html += '<button onclick="shelfGo(' + (i + 1) + ')">' + escapeHtml(label) + '</button>';
+  });
+  return html + '</div>';
+}
+
+function renderShelf_(app, q) {
+  let html = '';
+  if (q) {
+    // 検索中はフォルダを無視して、一致した本だけを本棚に並べる
+    const matched = currentRows.filter(function (r) {
+      const title = String(r['タイトル'] || '').toLowerCase();
+      const author = String(r['作者'] || '').toLowerCase();
+      const series = String(r['シリーズ名'] || '').toLowerCase();
+      return title.indexOf(q) !== -1 || author.indexOf(q) !== -1 || series.indexOf(q) !== -1;
+    });
+    html += '<div class="shelf-hit">' + matched.length + '件ヒット</div>';
+    if (!matched.length) {
+      html += '<div id="empty">一致する本が見つかりませんでした。</div>';
+    } else {
+      html += '<div class="shelf-grid">';
+      matched.sort(compareBooksFlat_).forEach(function (b) { html += shelfBookHtml_(b, ''); });
+      html += '</div>';
+    }
+    app.innerHTML = html;
+    return;
+  }
+
+  const tree = buildTree(currentRows);
+  const node = shelfResolve_(tree);
+  const atRoot = shelfPath.length === 0;
+  const folderName = atRoot ? '' : (shelfPath[shelfPath.length - 1] === SHELF_UNCAT ? '' : shelfPath[shelfPath.length - 1]);
+  if (!atRoot) html += shelfCrumbsHtml_();
+
+  let items = '';
+  if (atRoot && tree.books.length) {
+    items += shelfFolderHtml_('未分類', SHELF_UNCAT, { children: {}, books: tree.books, count: tree.books.length }, '');
+  }
+  sortedChildNames_(node).forEach(function (name) {
+    const fullPath = shelfPath.filter(function (s) { return s !== SHELF_UNCAT; }).concat(name).join('/');
+    items += shelfFolderHtml_(name, name, node.children[name], fullPath);
+  });
+  // いちばん上の階層の直下の本=未分類。上で「未分類」フォルダにまとめたので、ここでは並べない
+  if (!atRoot) node.books.forEach(function (b) { items += shelfBookHtml_(b, folderName); });
+
+  html += items ? '<div class="shelf-grid">' + items + '</div>' : '<div id="shelfEmpty">このフォルダには本がありません。</div>';
+  app.innerHTML = html;
+}
+
+// フォルダの出入り。ブラウザ/端末の「戻る」でも1つ上のフォルダに戻れるよう履歴にも積む
+function shelfNavigate_(newPath, push) {
+  shelfPath = newPath;
+  if (push) { try { history.pushState({ shelfPath: newPath }, ''); } catch (e) {} }
+  renderFiltered(activeSearchQuery);
+  window.scrollTo(0, 0);
+}
+function shelfBack() { if (shelfPath.length) shelfNavigate_(shelfPath.slice(0, -1), true); }
+function shelfGo(depth) { shelfNavigate_(shelfPath.slice(0, depth), true); }
+
+window.addEventListener('popstate', function (e) {
+  if (viewMode !== 'shelf') return;
+  shelfPath = (e.state && e.state.shelfPath) ? e.state.shelfPath.slice() : [];
+  renderFiltered(activeSearchQuery);
+});
+
+// 本棚のタップ: フォルダなら中に入る / 本なら詳細ウィンドウを開く
+// (長押し直後や統合/フォルダ操作の選択中のタップは、下の長押し処理側のcaptureで先に処理される)
+document.getElementById('app').addEventListener('click', function (e) {
+  const item = e.target.closest('.shelf-item');
+  if (!item) return;
+  if (item.classList.contains('shelf-folder')) {
+    shelfNavigate_(shelfPath.concat(item.dataset.seg), true);
+  } else {
+    openBookDetail_(item.dataset.id);
+  }
+});
+
+function bookLinksHtml_(row) {
+  const links = [];
+  if (row['Kindle_ASIN'] || row['Kindle_URL']) links.push(kindleLinksHtml(row));
+  if (row['BW_URL']) links.push('<a href="' + row['BW_URL'] + '" target="_blank" rel="noopener">BOOK☆WALKERで開く</a>');
+  if (row['BL_URL']) links.push('<a href="' + row['BL_URL'] + '" target="_blank" rel="noopener">BookLiveで開く</a>');
+  return links.join('');
+}
+
+function openBookDetail_(id) {
+  const row = currentRows.find(function (r) { return String(r['id']) === String(id); });
+  if (!row) return;
+  const meta = [];
+  if (row['作者']) meta.push(escapeHtml(row['作者']));
+  if (row['シリーズ名']) meta.push('シリーズ: ' + escapeHtml(row['シリーズ名']));
+  const vol = shelfVolumeOf_(row);
+  if (vol !== null) meta.push(vol + '巻');
+  const flag = row['統合候補フラグ'] ? '<div class="flag">⚠ ' + escapeHtml(row['統合候補フラグ']) + '</div>' : '';
+  const path = row['フォルダパス'] ? String(row['フォルダパス']).split(';').map(function (p) { return p.replace(/\//g, ' ＞ '); }).join(' / ') : '(未分類)';
+  document.getElementById('bookDetailBox').innerHTML =
+    '<div class="detail-top">' +
+      coverImgHtml_(coverOf_(row), row['タイトル'], false) +
+      '<div style="min-width:0;">' +
+        '<div class="detail-title">' + escapeHtml(row['タイトル'] || '(無題)') + '</div>' +
+        '<div class="detail-meta">' + (meta.length ? meta.join('<br>') : '') + '</div>' +
+        '<div class="detail-meta">📁 ' + escapeHtml(path) + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="store-links" style="margin-bottom:12px;">' + bookLinksHtml_(row) + '</div>' +
+    flag +
+    '<div class="modal-actions">' +
+      '<button class="cancel" onclick="closeBookDetail_()">閉じる</button>' +
+      '<button class="submit" onclick="editFromDetail_(\'' + escapeHtml(String(row['id'] || '')).replace(/'/g, '&#39;') + '\')">分類を変更</button>' +
+    '</div>';
+  document.getElementById('bookDetailModal').classList.remove('hidden');
+}
+
+function closeBookDetail_() {
+  document.getElementById('bookDetailModal').classList.add('hidden');
+}
+
+function editFromDetail_(id) {
+  const row = currentRows.find(function (r) { return String(r['id']) === String(id); });
+  closeBookDetail_();
+  if (row) openBookEditor(String(row['id']), row['フォルダパス'] || '');
+}
+
+document.getElementById('bookDetailModal').addEventListener('click', function (e) {
+  if (e.target === this) closeBookDetail_();
+});
+
+// ------------------------------------------------------------------
 // 長押し(またはPCでの右クリック)で分類修正モーダルを開く
 // ------------------------------------------------------------------
 let pressTimer = null;
@@ -791,8 +1187,8 @@ function attachLongPressHandlers() {
   const start = function (e) {
     if (activeSelectionMode) return; // 統合/移動モード中は長押しでの分類修正モーダルを開かない
     pressTriggered = false;
-    const card = e.target.closest('.book-card');
-    const summary = e.target.closest('details.folder > summary');
+    const card = e.target.closest('.book-card, .shelf-book');
+    const summary = e.target.closest('details.folder > summary, .shelf-folder');
     if (!card && !summary) return;
     pressTimer = setTimeout(function () {
       pressTriggered = true;
@@ -813,8 +1209,8 @@ function attachLongPressHandlers() {
 
   // PCでは右クリックでも同じモーダルを開けるようにする(長押しの代替)
   app.addEventListener('contextmenu', function (e) {
-    const card = e.target.closest('.book-card');
-    const summary = e.target.closest('details.folder > summary');
+    const card = e.target.closest('.book-card, .shelf-book');
+    const summary = e.target.closest('details.folder > summary, .shelf-folder');
     if (card || summary) {
       e.preventDefault();
       if (card) openBookEditor(card.dataset.id, card.dataset.path);
@@ -834,7 +1230,7 @@ function attachLongPressHandlers() {
   // 統合/移動モード中は、本カードをタップすると(リンクを踏まずに)選択/解除する
   app.addEventListener('click', function (e) {
     if (!activeSelectionMode) return;
-    const card = e.target.closest('.book-card');
+    const card = e.target.closest('.book-card, .shelf-book');
     if (!card) return;
     e.preventDefault();
     e.stopPropagation();
@@ -869,14 +1265,14 @@ function enterSelectionMode(mode) {
   }
   activeSelectionMode = mode;
   selectedIds = [];
-  document.querySelectorAll('.book-card.selected').forEach(function (el) { el.classList.remove('selected'); });
+  document.querySelectorAll('.book-card.selected, .shelf-book.selected').forEach(function (el) { el.classList.remove('selected'); });
   updateSelectionModeUI();
 }
 
 function exitSelectionMode() {
   activeSelectionMode = null;
   selectedIds = [];
-  document.querySelectorAll('.book-card.selected').forEach(function (el) { el.classList.remove('selected'); });
+  document.querySelectorAll('.book-card.selected, .shelf-book.selected').forEach(function (el) { el.classList.remove('selected'); });
   updateSelectionModeUI();
 }
 
@@ -1416,6 +1812,7 @@ async function init() {
   const rows = loadLocal();
   const ts = localTs;
   setStatus(ts ? ('最終更新: ' + new Date(ts).toLocaleString('ja-JP')) : 'まだ更新されていません');
+  updateViewSwitchUI_();
   render(rows);
   attachLongPressHandlers();
 
