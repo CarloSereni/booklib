@@ -270,7 +270,7 @@
   .shelf-label {
     width: 100%; padding: 5px 5px 14px; text-align: center;
     font-size: 11.5px; line-height: 1.3; font-weight: 700; color: #3a2813;
-    height: 3.9em; box-sizing: content-box;
+    height: 3.9em; box-sizing: content-box; overflow: hidden;
   }
   .shelf-label span {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
@@ -937,26 +937,22 @@ function shelfKey_(s) {
   return nfkc_(s).toLowerCase().replace(/[^0-9a-z\u3040-\u30ff\u3400-\u9fff]/g, '');
 }
 
-// タイトル末尾の「(少年サンデーコミックス)」「(English Edition)」などレーベル・版表記を取り除く。
+// ---- 本棚の本の下に出す文字を決める ----
+// レーベル・版表記のカッコ書き(「(ジャンプコミックスDIGITAL)」「(English Edition)」など)は、タイトルのどこにあっても取り除く。
 // 「（２６）」のような巻数だけのカッコは残す。
-const SHELF_LABEL_PAREN_RE = /\s*[(（]([^()（）]*)[)）]\s*$/;
-const SHELF_LABEL_WORD_RE = /(コミック|コミクス|文庫|ＫＣ|KC|COMICS|BOOKS|ブックス|Edition|新書|ジャンプ|マガジン|サンデー|チャンピオン|ガンガン|ヤング|ビッグ|フラワー|セレクト|レーベル)/i;
-function shelfStripLabel_(title, row) {
-  let t = String(title);
+const SHELF_LABEL_WORD_RE = /(コミック|コミクス|文庫|ＫＣ|KC|COMICS|DIGITAL|デジタル|BOOKS|ブックス|Edition|新書|ジャンプ|マガジン|サンデー|チャンピオン|ガンガン|ヤング|ビッグ|フラワー|セレクト|レーベル)/i;
+// 巻数の判定のときだけ無視する「版」の表記。足りないものがあればここに足す。
+const SHELF_EDITION_RE = /(電子特別版|電子版|特別版|モノクロ版|カラー版|フルカラー版|デジタル版|新装版|完全版|愛蔵版|特装版|限定版|Kindle版|English Edition)/gi;
+
+function shelfRemoveLabelParens_(title, row) {
   const label = nfkc_(row['レーベル'] || '').trim();
-  for (let i = 0; i < 3; i++) {
-    const m = t.match(SHELF_LABEL_PAREN_RE);
-    if (!m) break;
-    const inner = m[1].trim();
-    const ni = nfkc_(inner);
-    if (/^\d+$/.test(ni)) break;
-    if (SHELF_LABEL_WORD_RE.test(inner) || SHELF_LABEL_WORD_RE.test(ni) || (label && ni === label)) {
-      const nt = t.slice(0, m.index).trim();
-      if (!nt) break;
-      t = nt;
-    } else break;
-  }
-  return t;
+  const out = String(title).replace(/[(（]([^()（）]*)[)）]/g, function (all, inner) {
+    const ni = nfkc_(inner).trim();
+    if (/^\d+$/.test(ni)) return all;
+    if (SHELF_LABEL_WORD_RE.test(inner) || SHELF_LABEL_WORD_RE.test(ni) || (label && ni === label)) return ' ';
+    return all;
+  }).replace(/\s+/g, ' ').trim();
+  return out || String(title);
 }
 
 function shelfVolumeOf_(row) {
@@ -964,23 +960,73 @@ function shelfVolumeOf_(row) {
   return m ? parseInt(m[0], 10) : null;
 }
 
-// 本棚の本の下に出す文字を決める。
-//  ・フォルダ名と一致する本(例: フォルダ「BE BLUES！～青になれ～」の「BE BLUES!～青になれ～ 25」)は「第25巻」だけ
-//  ・一致しない本(「Barakamon, Vol. 1」や「英語」フォルダの雑多な本)は、レーベルを除いたタイトルをそのまま出す
+// ローマ数字(I〜XXXIX)→数。正しい書き方でなければ0
+function shelfRoman_(str) {
+  const v = { i: 1, v: 5, x: 10 };
+  let n = 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = v[str[i]];
+    if (!c) return 0;
+    n += (i + 1 < str.length && v[str[i + 1]] > c) ? -c : c;
+  }
+  if (n < 1 || n > 39) return 0;
+  let r = '', k = n;
+  [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].forEach(function (p) { while (k >= p[0]) { r += p[1]; k -= p[0]; } });
+  return r === str ? n : 0;
+}
+
+// 漢数字(〇〜九十九)→数。読めなければ0
+function shelfKanji_(str) {
+  const d = { '〇': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+  const t = str.indexOf('十');
+  if (t !== -1) {
+    const head = str.slice(0, t), tail = str.slice(t + 1);
+    const tens = head === '' ? 1 : d[head];
+    const ones = tail === '' ? 0 : d[tail];
+    return (tens === undefined || ones === undefined) ? 0 : tens * 10 + ones;
+  }
+  let n = 0;
+  for (let i = 0; i < str.length; i++) { if (d[str[i]] === undefined) return 0; n = n * 10 + d[str[i]]; }
+  return n;
+}
+
+// フォルダ名のあとに残った文字(rest)が「巻数だけ」なら巻数を返す。そうでなければnull
+//  1 / 第1巻 / vol1 / 26 / v / ii / vi / 第三巻 など
+function shelfParseVolumeRest_(rest) {
+  let m = rest.match(/^(?:第|vol|volume|v|no)?(\d{1,3})(?:巻|話|号)?$/);
+  if (m) return parseInt(m[1], 10);
+  m = rest.match(/^(?:第|vol)?([ivx]+)(?:巻)?$/);
+  if (m) { const n = shelfRoman_(m[1]); if (n) return n; }
+  m = rest.match(/^第?([〇一二三四五六七八九十]+)巻?$/);
+  if (m) { const n = shelfKanji_(m[1]); if (n) return n; }
+  return null;
+}
+
+// タイトルの先頭がフォルダ名と同じ作品名か。全部一致が基本だが、
+// 「噛」と「嚙」のような1文字違いの表記ゆれは許す(フォルダ名が8文字以上のとき)。
+// 先頭5文字だけが同じ別作品(「Qの事件簿」と「Qの短編集」など)は、違う作品として扱う。
+function shelfSameSeries_(k, f) {
+  if (k.indexOf(f) === 0) return true;
+  const allowed = f.length >= 8 ? Math.floor(f.length / 8) : 0;
+  if (!allowed || k.length < f.length) return false;
+  let diff = 0;
+  for (let i = 0; i < f.length; i++) { if (k[i] !== f[i] && ++diff > allowed) return false; }
+  return true;
+}
+
+// ・フォルダ名と同じ作品で、残りが巻数だけ → 「第25巻」
+//   (「第〇巻」「電子特別版」「モノクロ版」「(ジャンプコミックス)」などが付いていても巻数だけにする)
+// ・それ以外(別作品・外伝・雑多な本) → レーベルを除いたタイトルをそのまま出す
 function shelfTitleInfo_(row, folderName) {
   const raw = String(row['タイトル'] || '(無題)');
-  const t = shelfStripLabel_(raw, row);
+  const t = shelfRemoveLabelParens_(raw, row);
   const vol = shelfVolumeOf_(row);
-  const nf = shelfKey_(folderName || '');
-  if (nf) {
-    const nt = shelfKey_(t);
-    if (nt.length > nf.length && nt.indexOf(nf) === 0) {
-      const rest = nt.slice(nf.length);
-      const m = rest.match(/^(?:第|vol|volume|v|no|#)?(\d{1,4})(?:巻|話|号)?$/);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        return { text: '第' + (n < 10 ? '0' + n : String(n)) + '巻', vol: null, full: raw };
-      }
+  const f = shelfKey_(folderName || '');
+  if (f) {
+    const k = shelfKey_(nfkc_(t).replace(SHELF_EDITION_RE, ' '));
+    if (k.length > f.length && shelfSameSeries_(k, f)) {
+      const n = shelfParseVolumeRest_(k.slice(f.length));
+      if (n !== null) return { text: '第' + (n < 10 ? '0' + n : String(n)) + '巻', vol: null, full: raw };
     }
   }
   return { text: t, vol: vol, full: raw };
