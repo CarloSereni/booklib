@@ -34,8 +34,8 @@
     background: var(--bg);
     color: var(--text);
   }
+  #stickyTop { position: sticky; top: 0; z-index: 10; }
   header {
-    position: sticky; top: 0; z-index: 10;
     background: var(--card);
     border-bottom: 1px solid var(--border);
     padding: 10px 14px;
@@ -302,6 +302,14 @@
     font-size: 34px; color: #fff; background: rgba(74,111,165,0.55);
     outline: 3px solid var(--accent);
   }
+  .search-exit {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; font-size: 13px;
+  }
+  .search-exit button {
+    border: 1px solid var(--border); background: #fff; color: var(--accent);
+    border-radius: 6px; padding: 5px 9px; font-size: 13px; flex-shrink: 0;
+  }
+  .search-exit span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #shelfEmpty { padding: 30px 10px; text-align: center; color: var(--muted); font-size: 14px; }
 
   /* 本の詳細ウィンドウ */
@@ -313,6 +321,8 @@
 </head>
 <body>
 
+<!-- ヘッダーと選択バー(統合/フォルダ操作)をまとめて画面上部に固定する -->
+<div id="stickyTop">
 <header>
   <div>
     <h1>蔵書ライブラリ</h1>
@@ -341,6 +351,7 @@
     <button id="moveGoBtn" onclick="startBulkMoveConfirm()" disabled>フォルダ操作する</button>
   </div>
 </div>
+</div><!-- /#stickyTop -->
 
 <div class="view-switch" id="viewSwitch">
   <button id="viewFolderBtn" onclick="setViewMode('folder')">📁 フォルダ表示</button>
@@ -818,7 +829,18 @@ function applyFolderOpenStates() {
   });
 }
 
+// 検索結果の先頭に「◀ 検索を終了」バーを付ける(フォルダ表示・本棚表示の両方)
 function renderFiltered(query) {
+  renderFilteredCore_(query);
+  const q = String(query || '').trim();
+  if (q) {
+    const app = document.getElementById('app');
+    app.insertAdjacentHTML('afterbegin',
+      '<div class="search-exit"><button onclick="exitSearch()">◀ 検索を終了</button><span>「' + escapeHtml(q) + '」の検索結果</span></div>');
+  }
+}
+
+function renderFilteredCore_(query) {
   const app = document.getElementById('app');
   app.classList.toggle('shelf-mode', viewMode === 'shelf');
   try {
@@ -872,12 +894,35 @@ function renderFiltered(query) {
 }
 
 // 「検索」ボタンを押した時(またはEnterキー)だけ検索を実行する(入力の都度は検索しない)
+// 検索の開始を履歴に積むので、端末の「戻る」で検索前の画面に戻れる
+let searchScrollY = null; // 検索を始める直前のスクロール位置(戻ったときに復元する)
 function runSearch() {
-  activeSearchQuery = searchBoxEl.value;
+  const wasSearching = !!String(activeSearchQuery || '').trim();
+  const q = searchBoxEl.value;
+  const nowSearching = !!String(q || '').trim();
+  if (!nowSearching && wasSearching) { exitSearch(); return; } // 空欄で検索=検索終了
+  activeSearchQuery = q;
+  if (nowSearching) {
+    const st = { shelfPath: shelfPath.slice(), q: q };
+    try {
+      if (wasSearching) history.replaceState(st, '');   // 検索し直し: 履歴は増やさない(戻る1回で検索前へ)
+      else { searchScrollY = window.scrollY; history.pushState(st, ''); }
+    } catch (e) {}
+  }
   const scrollY = window.scrollY;
   renderFiltered(activeSearchQuery);
   applyFolderOpenStates();
-  window.scrollTo(0, scrollY);
+  window.scrollTo(0, nowSearching ? 0 : scrollY);
+}
+
+// 検索を終了して検索前の画面に戻る(「◀ 検索を終了」ボタン用。端末の戻る操作と同じ動き)
+function exitSearch() {
+  if (history.state && history.state.q) { history.back(); return; }
+  activeSearchQuery = '';
+  searchBoxEl.value = '';
+  renderFiltered('');
+  applyFolderOpenStates();
+  if (searchScrollY !== null) { window.scrollTo(0, searchScrollY); searchScrollY = null; }
 }
 
 const searchBoxEl = document.getElementById('searchBox');
@@ -1157,18 +1202,28 @@ function renderShelf_(app, q) {
 function shelfNavigate_(newPath, push) {
   shelfPath = newPath;
   saveShelfPath_();
-  if (push) { try { history.pushState({ shelfPath: newPath }, ''); } catch (e) {} }
+  if (push) { try { history.pushState({ shelfPath: newPath, q: '' }, ''); } catch (e) {} }
   renderFiltered(activeSearchQuery);
   window.scrollTo(0, 0);
 }
 function shelfBack() { if (shelfPath.length) shelfNavigate_(shelfPath.slice(0, -1), true); }
 function shelfGo(depth) { shelfNavigate_(shelfPath.slice(0, depth), true); }
 
+// 端末の「戻る」: 検索中なら検索前の画面へ。本棚表示なら1つ上のフォルダへ
 window.addEventListener('popstate', function (e) {
-  if (viewMode !== 'shelf') return;
-  shelfPath = (e.state && e.state.shelfPath) ? e.state.shelfPath.slice() : [];
-  saveShelfPath_();
-  renderFiltered(activeSearchQuery);
+  const st = e.state || {};
+  const q = st.q || '';
+  const wasSearching = !!String(activeSearchQuery || '').trim();
+  if (viewMode === 'shelf') {
+    shelfPath = st.shelfPath ? st.shelfPath.slice() : [];
+    saveShelfPath_();
+  }
+  activeSearchQuery = q;
+  searchBoxEl.value = q;
+  renderFiltered(q);
+  applyFolderOpenStates();
+  if (q) window.scrollTo(0, 0);
+  else if (wasSearching && searchScrollY !== null) { window.scrollTo(0, searchScrollY); searchScrollY = null; }
 });
 
 // 本棚のタップ: フォルダなら中に入る / 本なら詳細ウィンドウを開く
@@ -1874,12 +1929,11 @@ async function init() {
   render(rows);
   attachLongPressHandlers();
   // 前回の続きから開いた場合も、端末の「戻る」で1つずつ上のフォルダに戻れるよう履歴を組み立てる
-  if (viewMode === 'shelf' && shelfPath.length) {
-    try {
-      history.replaceState({ shelfPath: [] }, '');
-      for (let i = 1; i <= shelfPath.length; i++) history.pushState({ shelfPath: shelfPath.slice(0, i) }, '');
-    } catch (e) {}
-  }
+  try {
+    const base = (viewMode === 'shelf') ? shelfPath.slice() : [];
+    history.replaceState({ shelfPath: [], q: '' }, '');
+    for (let i = 1; i <= base.length; i++) history.pushState({ shelfPath: base.slice(0, i), q: '' }, '');
+  } catch (e) {}
 
   if ('serviceWorker' in navigator) {
     // updateViaCache:'none' + update() で、sw.js自体が古いままキャッシュされて
